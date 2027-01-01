@@ -17,8 +17,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: cache.json
-          key: disclosures-v1-${{ github.run_id }}
-          restore-keys: disclosures-v1-
+          key: disclosures-v3-${{ github.run_id }}
+          restore-keys: disclosures-v3-
       - run: pip install --quiet pdfplumber==0.11.4
       - run: python3 collect.py
         # 상원 eFD는 이용 조건에 동의해야 합니다. 동의하면 아래 두 줄의 # 을 지우세요.

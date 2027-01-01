@@ -3,6 +3,7 @@
 읽지 못한 항목은 지어내지 않고 '원문 확인'으로 남긴다.
 """
 import datetime as dt
+import difflib
 import html
 import http.cookiejar
 import io
@@ -194,31 +195,55 @@ def oge_list():
     return list(out.values())
 
 
-OGE_ROW = re.compile(r"^\s*\d+\s+(.+?)\s+(purchase|sale|exchange)\s+(\d{1,2}/\d{1,2}/\d{4})\s+(?:yes|no)?\s*"
-                     r"\$([\d,]+)\s*-\s*\$([\d,]+)", re.I)
+OGE_ROW = re.compile(r"^\s*\d+\s+(.+?)\s+(\d{1,2}/\d{1,2}/\d{4})\s+\W{0,3}(?:yes|yos|vos|no)\b\W*(.+)$", re.I)
+
+
+def ocr_side(word):
+    """글자 인식이 깨진 purchase / sale 을 판별. 애매하면 None."""
+    w = re.sub(r"[^a-z]", "", word.lower())
+    if w in ("sale", "salo", "sala", "sole", "solo"):
+        return "sell"
+    if re.search(r"ch|cl|ha", w) and difflib.SequenceMatcher(None, w, "purchase").ratio() >= 0.55:
+        return "buy"
+    return None
+
+
+def ocr_band(text):
+    text = re.sub(r"S[I1l](?=[\s.,]*[0O])", "$1", text.strip())
+    parts = re.split(r"\s*[-•~–—]\s*", text)
+    if len(parts) != 2:
+        return None
+    nums = [re.sub(r"\D", "", x.replace("O", "0").replace("D", "0")) for x in parts]
+    band = tuple(int(n) for n in nums) if all(nums) else None
+    return band if band in BANDS else None
 
 
 def parse_oge(text):
-    """스캔 글자 인식(OCR) 문서라 형식이 정확히 맞는 줄만 받아들인다."""
+    """스캔 글자 인식(OCR) 문서라 거래종류·날짜·금액 구간이 모두 확인되는 줄만 받아들인다."""
     rows, unread = [], 0
     for line in text.splitlines():
         if not re.match(r"\s*\d+\s+\S", line) or not re.search(r"\d/\d{1,2}/\d{4}", line):
             continue
         m = OGE_ROW.match(line)
-        band = m and (int(m.group(4).replace(",", "")), int(m.group(5).replace(",", "")))
-        if not m or band not in BANDS:
+        head = m.group(1).rsplit(None, 1) if m else []
+        side = ocr_side(head[1]) if len(head) == 2 else None
+        band = ocr_band(m.group(3)) if m else None
+        if not side or not band:
             unread += 1
             continue
-        if re.search(r"\d%|\bbonds?\b|\bnotes?\b|\bdue\b", m.group(1), re.I):
+        name = re.sub(r"(\s+I|[\s.,_•\"']+)$", "", head[0]).lstrip(" .•")
+        if re.search(r"%|\bdue\b|\bB/E\b", name, re.I):   # 채권 제외
             continue
         try:
-            date = iso(m.group(3))
+            date = iso(m.group(2))
         except ValueError:
             unread += 1
             continue
-        rows.append({"company": m.group(1), "ticker": "", "side": {"purchase": "buy", "sale": "sell"}.get(
-            m.group(2).lower(), "exchange"), "partial": False, "date": date,
-            "amount": f"${band[0]:,} - ${band[1]:,}", "option": False, "ocr": True})
+        if date > TODAY.isoformat():
+            unread += 1
+            continue
+        rows.append({"company": name, "ticker": "", "side": side, "partial": False, "date": date,
+                     "amount": f"${band[0]:,} - ${band[1]:,}", "option": False, "ocr": True})
     return rows, unread
 
 
@@ -251,13 +276,14 @@ def build():
                 rows, unread = parse_senate(fetch(d["url"]).decode("utf-8", "replace"))
             else:
                 text = pdf_text(fetch(d["url"]))
+                if d["branch"] == "house" and new <= 4:
+                    for x in text.splitlines()[:45]:
+                        print("DEBUG R|", x)
                 rows, unread = (parse_house if d["branch"] == "house" else parse_oge)(text)
                 if not text.strip():
                     unread = 1
                 if d["branch"] in ("president", "vp"):
-                    print("DEBUG OGE", d["url"], len(text), len(rows), unread)
-                    for line in [x for x in text.splitlines() if re.search(r"\d/\d{1,2}/\d{2}", x)][:25]:
-                        print("DEBUG |", line)
+                    print("DEBUG OGE", len(text), len(rows), unread)
             cache[d["id"]] = {"rows": rows, "unread": unread}
         except Exception as e:
             print("건너뜀:", d["url"], e)
