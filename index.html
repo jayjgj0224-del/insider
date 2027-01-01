@@ -3,155 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Insider Board</title>
+<title>Disclosure Board</title>
 <style>
   :root { --bg:#000; --fg:#fff; --mute:#888; --line:#222; }
   * { box-sizing:border-box; margin:0; }
-  body { background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; padding:48px 20px; }
-  main { max-width:1080px; margin:auto; }
-  h1 { font-size:40px; letter-spacing:-.03em; }
-  #status { color:var(--mute); margin:4px 0 32px; }
-  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:24px; }
-  input, button { background:var(--bg); color:var(--fg); border:1px solid #333; border-radius:999px; padding:9px 18px; font:inherit; }
-  input { flex:1; min-width:200px; }
-  input:focus, button:focus-visible { outline:1px solid var(--fg); }
-  button { cursor:pointer; }
-  button[aria-pressed=true] { background:var(--fg); color:var(--bg); border-color:var(--fg); }
-  .wrap { overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  th { color:var(--mute); font-weight:400; text-align:left; }
-  th, td { padding:14px 10px; border-bottom:1px solid var(--line); }
-  td small { display:block; color:var(--mute); max-width:240px; white-space:normal; overflow-wrap:anywhere; }
-  .num { text-align:right; }
-  a { color:inherit; text-decoration:none; font-weight:700; }
-  a:hover { text-decoration:underline; }
-  .tag { border:1px solid var(--fg); border-radius:4px; padding:2px 8px; font-size:12px; }
-  .P .tag { background:var(--fg); color:var(--bg); }
-  @media (max-width:640px) {
-    body { padding:32px 16px; }
-    thead { display:none; }
-    table, tbody { display:block; white-space:normal; }
-    tr { display:grid; grid-template-columns:auto 1fr 1fr 1.3fr; gap:8px; align-items:center; padding:16px 0; border-bottom:1px solid var(--line); }
-    td { border:0; padding:0; min-width:0; }
-    td:nth-child(1) { grid-column:1/-1; color:var(--mute); font-size:12px; }
-    td:nth-child(2), td:nth-child(3) { grid-column:span 2; align-self:start; }
-    td[colspan] { grid-column:1/-1; }
-  }
-  .help { color:var(--mute); margin:-20px 0 24px; } .help b { color:var(--fg); font-weight:600; }
-  footer { color:var(--mute); margin-top:24px; font-size:12px; }
+  body { background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; padding:32px 16px; }
+  main { max-width:760px; margin:auto; }
+  h1 { font-size:34px; letter-spacing:-.03em; }
+  .mute, small, footer { color:var(--mute); }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  input, button { background:var(--bg); color:var(--fg); border:1px solid #333; border-radius:999px; padding:9px 16px; font:inherit; }
+  input { width:100%; margin-top:20px; }
+  button[aria-pressed=true] { background:var(--fg); color:var(--bg); }
+  article { padding:18px 0; border-bottom:1px solid var(--line); }
+  .top { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .who { font-weight:700; font-size:16px; }
+  .asset { margin-top:8px; overflow-wrap:anywhere; }
+  .tag { border:1px solid var(--fg); border-radius:4px; padding:2px 10px; white-space:nowrap; font-size:12px; }
+  .buy .tag { background:var(--fg); color:var(--bg); }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:2px 14px; margin:8px 0; font-variant-numeric:tabular-nums; }
+  dt { color:var(--mute); } dd { margin:0; }
+  a { color:inherit; }
+  #notes { margin-top:12px; font-size:12px; }
+  footer { margin-top:24px; font-size:12px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Insider Board</h1>
-  <p id="status">불러오는 중…</p>
-  <p class="help">누구의 거래? <b>미국 상장사의 내부자</b>(임원·이사·지분 10% 이상 주주)가 <b>자기 회사 주식</b>을 사고판 기록입니다.</p>
-  <div class="bar">
-    <input id="q" placeholder="티커, 회사, 이름 검색" aria-label="검색">
-    <button data-f="PS" aria-pressed="true">매수·매도</button>
-    <button data-f="P" aria-pressed="false">매수</button>
-    <button data-f="S" aria-pressed="false">매도</button>
-    <button data-f="" aria-pressed="false">전체</button>
-    <button id="lang">원문 보기</button>
+  <h1>Disclosure Board</h1>
+  <p class="mute" id="status">불러오는 중…</p>
+  <div id="notes" class="mute"></div>
+  <input id="q" placeholder="이름, 티커, 회사 검색" aria-label="검색">
+  <div class="bar" id="who">
+    <button data-v="" aria-pressed="true">전체</button><button data-v="house">하원</button><button data-v="senate">상원</button><button data-v="president,vp">대통령·부통령</button>
   </div>
-  <div class="wrap">
-    <table>
-      <thead><tr><th>거래일</th><th>종목</th><th>누가</th><th>구분</th><th class="num">수량</th><th class="num">가격</th><th class="num">금액</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+  <div class="bar" id="side">
+    <button data-v="" aria-pressed="true">매수·매도</button><button data-v="buy">매수</button><button data-v="sell">매도</button>
   </div>
-  <footer>출처: SEC EDGAR Form 4 (비파생 거래). "계획"은 10b5-1 사전 계획 거래 표시입니다. 투자 권유가 아닙니다.</footer>
+  <div id="list"></div>
+  <div class="bar"><button id="more" hidden>더 보기</button></div>
+  <footer>출처: 미국 하원 서기국, 상원 eFD, 정부윤리청(OGE) 공식 공시. 공시에는 정확한 금액이 없고 범위만 있으며, 배우자·자녀 명의 거래도 포함됩니다. 자동 판독이라 틀릴 수 있으니 원문을 확인하세요. 상업적 이용 금지(5 U.S.C. §13107). 투자 권유가 아닙니다.</footer>
 </main>
 <script>
-const LABEL = {P:"매수", S:"매도", A:"부여", M:"행사", F:"세금", G:"증여"};
-let data = {trades:[]}, filter = "PS";
-// 긴 표현부터 바꿔야 겹치지 않음
-const ROLES = [
-  [/chief executive officer|\bceo\b/gi,"최고경영자(CEO)"],
-  [/chief financial officer|\bcfo\b/gi,"최고재무책임자(CFO)"],
-  [/chief operating officer|\bcoo\b/gi,"최고운영책임자(COO)"],
-  [/chief technology officer|\bcto\b/gi,"최고기술책임자(CTO)"],
-  [/chief legal officer/gi,"최고법무책임자"],
-  [/chief accounting officer/gi,"최고회계책임자"],
-  [/chief medical officer/gi,"최고의학책임자"],
-  [/general counsel/gi,"법무총괄"],
-  [/executive vice president|\bevp\b/gi,"수석부사장"],
-  [/senior vice president|\bsvp\b/gi,"전무"],
-  [/vice president|\bvp\b/gi,"부사장"],
-  [/vice chair(man|woman|person)?/gi,"부회장"],
-  [/chair(man|woman|person)?( of the board)?/gi,"이사회 의장"],
-  [/president/gi,"사장"],
-  [/10% owner/gi,"지분 10% 이상 대주주"],
-  [/director/gi,"이사"],
-  [/treasurer/gi,"재무담당"], [/secretary/gi,"총무담당"], [/officer/gi,"임원"],
-  [/see remarks/gi,"직책은 원문 참조"], [/ (and|&) /gi," 겸 "]
-];
-let korean = true;
-const role = r => !r ? "직책 정보 없음" : korean ? ROLES.reduce((x,[re,ko]) => x.replace(re,ko), r) : r;
+const TITLE = {house:"연방 하원의원", senate:"연방 상원의원", president:"대통령", vp:"부통령"};
+const SIDE = {buy:"매수", sell:"매도", exchange:"교환"};
+const KO = {"Donald J. Trump":"도널드 트럼프","JD Vance":"JD 밴스","Nancy Pelosi":"낸시 펠로시","Marjorie Taylor Greene":"마조리 테일러 그린","Daniel Crenshaw":"댄 크렌쇼","Michael McCaul":"마이클 매콜","Ro Khanna":"로 카나","Tommy Tuberville":"토미 터버빌","Pete Sessions":"피트 세션스","Josh Gottheimer":"조시 고트하이머"};
+const STATE = Object.fromEntries("AL:앨라배마 AK:알래스카 AZ:애리조나 AR:아칸소 CA:캘리포니아 CO:콜로라도 CT:코네티컷 DE:델라웨어 FL:플로리다 GA:조지아 HI:하와이 ID:아이다호 IL:일리노이 IN:인디애나 IA:아이오와 KS:캔자스 KY:켄터키 LA:루이지애나 ME:메인 MD:메릴랜드 MA:매사추세츠 MI:미시간 MN:미네소타 MS:미시시피 MO:미주리 MT:몬태나 NE:네브래스카 NV:네바다 NH:뉴햄프셔 NJ:뉴저지 NM:뉴멕시코 NY:뉴욕 NC:노스캐롤라이나 ND:노스다코타 OH:오하이오 OK:오클라호마 OR:오리건 PA:펜실베이니아 RI:로드아일랜드 SC:사우스캐롤라이나 SD:사우스다코타 TN:테네시 TX:텍사스 UT:유타 VT:버몬트 VA:버지니아 WA:워싱턴 WV:웨스트버지니아 WI:위스콘신 WY:와이오밍 DC:워싱턴DC PR:푸에르토리코 GU:괌 VI:버진아일랜드 AS:아메리칸사모아 MP:북마리아나".split(" ").map(x=>x.split(":")));
 const $ = s => document.querySelector(s);
-const num = (n, d=0) => n == null ? "–" : n.toLocaleString("en-US", {maximumFractionDigits:d});
+let data = {trades:[]}, who = "", side = "", limit = 100;
 
-function cell(tr, main, sub, cls) {
-  const td = tr.insertCell();
-  if (cls) td.className = cls;
-  td.append(main);
-  if (sub) { const s = document.createElement("small"); s.textContent = sub; td.append(s); }
-  return td;
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function title(t) {
+  const m = /^([A-Z]{2})(\d\d)$/.exec(t.state || "");
+  const area = m ? `${STATE[m[1]] || m[1]}${+m[2] ? ` ${+m[2]}선거구` : ""}` : "";
+  return [TITLE[t.branch], area].filter(Boolean).join(" · ");
 }
-
 function render() {
   const q = $("#q").value.trim().toLowerCase();
-  const list = data.trades.filter(t =>
-    (!filter || filter.includes(t.code)) &&
-    (!q || `${t.ticker} ${t.company} ${t.insider}`.toLowerCase().includes(q)));
-  const body = $("#rows");
-  body.textContent = "";
-  for (const t of list.slice(0, 300)) {
-    const tr = body.insertRow();
-    tr.className = t.code;
-    cell(tr, t.date);
-    const a = document.createElement("a");
-    a.textContent = t.ticker || "–"; a.href = t.url; a.target = "_blank"; a.rel = "noopener";
-    cell(tr, a, t.company);
-    cell(tr, t.insider, role(t.role));
-    const tag = document.createElement("span");
-    tag.className = "tag"; tag.textContent = LABEL[t.code] || t.code;
-    cell(tr, tag, t.plan ? "계획" : "");
-    cell(tr, num(t.shares), "", "num");
-    cell(tr, t.price ? "$" + num(t.price, 2) : "–", "", "num");
-    cell(tr, t.value ? "$" + num(t.value) : "–", "", "num");
+  const list = data.trades.filter(t => (!who || who.split(",").includes(t.branch)) && (!side || t.side === side) &&
+    (!q || `${t.name} ${KO[t.name]||""} ${t.ticker} ${t.company}`.toLowerCase().includes(q)));
+  const box = $("#list"); box.textContent = "";
+  for (const t of list.slice(0, limit)) {
+    const a = el("article", "", t.side), top = el("div", "", "top"), name = el("div");
+    name.append(el("div", KO[t.name] ? `${KO[t.name]} (${t.name})` : t.name, "who"), el("small", title(t)));
+    top.append(name, el("span", SIDE[t.side] + (t.partial ? " (일부)" : "") + (t.option ? " · 옵션" : ""), "tag"));
+    const dl = el("dl");
+    for (const [k, v] of [["거래일", t.date], ["신고일", t.filed], ["금액 범위", t.amount]]) dl.append(el("dt", k), el("dd", v));
+    const link = el("a", "원문 보기" + (t.ocr ? " (글자 인식 자료, 확인 필요)" : ""));
+    if (t.url.startsWith("https://")) link.href = t.url;
+    link.target = "_blank"; link.rel = "noopener";
+    a.append(top, el("div", (t.ticker ? t.ticker + " · " : "") + t.company, "asset"), dl, link);
+    box.append(a);
   }
-  if (!list.length) {
-    const td = body.insertRow().insertCell();
-    td.colSpan = 7; td.textContent = data.loading ? "가져오는 중…" : "표시할 거래가 없습니다.";
-  }
+  if (!list.length) box.append(el("p", who === "senate" && data.status?.senate?.error ? "상원: " + data.status.senate.error : "표시할 거래가 없습니다.", "mute"));
+  $("#more").hidden = list.length <= limit;
 }
-
-async function load() {
-  try {
-    data = await (await fetch("trades.json", {cache:"no-store"})).json();
-    $("#status").textContent = data.error || (data.loading
-      ? `SEC에서 가져오는 중… ${data.trades.length}건`
-      : `마지막 업데이트 ${data.updated} · ${data.trades.length}건`);
-    render();
-  } catch {
-    $("#status").textContent = "서버에 연결할 수 없습니다.";
-  }
-  setTimeout(load, data.loading ? 3000 : 60000);
-}
-
-$("#q").addEventListener("input", render);
-$("#lang").onclick = () => {
-  korean = !korean;
-  $("#lang").textContent = korean ? "원문 보기" : "한국어 보기";
-  render();
+for (const id of ["who", "side"]) $("#" + id).onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (id === "who") who = b.dataset.v; else side = b.dataset.v;
+  for (const x of $("#" + id).children) x.setAttribute("aria-pressed", x === b);
+  limit = 100; render();
 };
-document.querySelectorAll("button[data-f]").forEach(b => b.onclick = () => {
-  filter = b.dataset.f;
-  document.querySelectorAll("button[data-f]").forEach(x => x.setAttribute("aria-pressed", x === b));
+$("#q").oninput = () => { limit = 100; render(); };
+$("#more").onclick = () => { limit += 100; render(); };
+fetch("trades.json", {cache:"no-store"}).then(r => r.json()).then(d => {
+  data = d;
+  $("#status").textContent = `마지막 업데이트 ${d.updated} (한국시간) · ${d.trades.length}건`;
+  for (const s of Object.values(d.status)) $("#notes").append(el("div", s.error ? `${s.label}: 수집 안 됨` : `${s.label}: ${s.trades}건`));
+  if (d.unread.length) $("#notes").append(el("div", `자동으로 다 읽지 못한 문서 ${d.unread.length}개는 일부 거래가 빠져 있습니다.`));
   render();
-});
-load();
+}).catch(() => $("#status").textContent = "자료를 불러오지 못했습니다.");
 </script>
 </body>
 </html>
