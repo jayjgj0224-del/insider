@@ -160,37 +160,38 @@ def parse_senate(page):
 
 
 # ---------- 대통령·부통령 (OGE) ----------
-OGE_API = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v2/rest"
+OGE_API = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
 OFFICIALS = {"trump": ("Donald J. Trump", "president"), "vance": ("JD Vance", "vp")}
 BANDS = [(1001, 15000), (15001, 50000), (50001, 100000), (100001, 250000), (250001, 500000),
          (500001, 1000000), (1000001, 5000000), (5000001, 25000000), (25000001, 50000000)]
 
 
+def oge_records():
+    start = 0
+    while True:
+        res = json.loads(fetch(f"{OGE_API}?draw=1&start={start}&length=2000"))
+        yield from res["data"]
+        start += len(res["data"])
+        if not res["data"] or start >= int(res["recordsTotal"]):
+            print("OGE 목록", start, "건 확인")
+            return
+
+
 def oge_list():
-    links = set()
-    extra = BASE / "oge_urls.txt"
-    if extra.exists():
-        links.update(x.strip() for x in extra.read_text().splitlines() if x.startswith("https://extapps2.oge.gov/"))
-    try:
-        raw = fetch(OGE_API).decode("utf-8", "replace")
-        print("OGE 목록 응답:", len(raw), "bytes", raw[:600].replace("\n", " "))
-        links.update("https://extapps2.oge.gov" + p if p.startswith("/") else p for p in
-                     re.findall(r"((?:https://extapps2\.oge\.gov)?/201/Presiden\.nsf/[^\"'<>\\]+?\.pdf)", raw))
-    except Exception as e:
-        print("OGE 목록 실패:", e)
-    out = []
-    for url in links:
-        name = urllib.parse.unquote(url.rsplit("/", 1)[-1])
-        who = next((v for k, v in OFFICIALS.items() if k in name.lower()), None)
-        date = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", name)
-        if not who or not date or not re.search(r"278[ \-]?T", name, re.I):
+    out, since = {}, (TODAY - dt.timedelta(days=365)).isoformat()
+    for r in oge_records():
+        who = next((v for k, v in OFFICIALS.items() if r["name"].lower().startswith(k + ",")), None)
+        if not who or "278 Transaction" not in r["type"] or r["docDate"][:10] < since:
             continue
-        filed = iso("/".join(date.groups()))
-        if filed < (TODAY - dt.timedelta(days=365)).isoformat():
+        href = re.search(r"href\s*=\s*['\"]([^'\"]+)", r["type"])
+        if not href or ".pdf" not in href.group(1).lower():
+            print("원문 링크 없음:", r["name"], r["docDate"][:10], r["type"][:200])
             continue
-        safe = urllib.parse.quote(urllib.parse.unquote(url), safe=":/$()+")
-        out.append({"id": "O" + safe, "filed": filed, "name": who[0], "branch": who[1], "state": "", "url": safe})
-    return out
+        url = urllib.parse.urljoin(OGE_API, html.unescape(href.group(1)))
+        url = urllib.parse.quote(urllib.parse.unquote(url), safe=":/$()+")
+        out[url] = {"id": "O" + url, "filed": r["docDate"][:10], "name": who[0], "branch": who[1],
+                    "state": "", "url": url}
+    return list(out.values())
 
 
 OGE_ROW = re.compile(r"^\s*\d+\s+(.+?)\s+(purchase|sale|exchange)\s+(\d{1,2}/\d{1,2}/\d{4})\s+(?:yes|no)?\s*"
@@ -253,6 +254,10 @@ def build():
                 rows, unread = (parse_house if d["branch"] == "house" else parse_oge)(text)
                 if not text.strip():
                     unread = 1
+                if d["branch"] in ("president", "vp"):
+                    print("DEBUG OGE", d["url"], len(text), len(rows), unread)
+                    for line in [x for x in text.splitlines() if re.search(r"\d/\d{1,2}/\d{2}", x)][:25]:
+                        print("DEBUG |", line)
             cache[d["id"]] = {"rows": rows, "unread": unread}
         except Exception as e:
             print("건너뜀:", d["url"], e)
@@ -271,6 +276,10 @@ def build():
         status[key]["trades"] = sum(t["branch"] in match for t in trades)
     print("결과", {k: (v["docs"], v["trades"]) for k, v in status.items()},
           "거래", len(trades), "일부 판독 실패 문서", len(unread_docs))
+    for t in [t for t in trades if t["branch"] == "house"][:12]:
+        print("DEBUG H", t["name"], "|", t["company"], "|", t["ticker"], t["side"], t["date"], t["amount"])
+    print("DEBUG blank-ticker", sum(not t["ticker"] for t in trades if t["branch"] == "house"),
+          "long-name", sum(len(t["company"]) > 70 for t in trades))
     if not trades:
         raise SystemExit("가져온 거래가 없습니다. 사이트를 바꾸지 않습니다.")
     CACHE.write_text(json.dumps(cache))
