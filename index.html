@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insider Board</title>
+<style>
+  :root { --bg:#000; --fg:#fff; --mute:#888; --line:#222; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; padding:48px 20px; }
+  main { max-width:1080px; margin:auto; }
+  h1 { font-size:40px; letter-spacing:-.03em; }
+  #status { color:var(--mute); margin:4px 0 32px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:24px; }
+  input, button { background:var(--bg); color:var(--fg); border:1px solid #333; border-radius:999px; padding:9px 18px; font:inherit; }
+  input { flex:1; min-width:200px; }
+  input:focus, button:focus-visible { outline:1px solid var(--fg); }
+  button { cursor:pointer; }
+  button[aria-pressed=true] { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  th { color:var(--mute); font-weight:400; text-align:left; }
+  th, td { padding:14px 10px; border-bottom:1px solid var(--line); }
+  td small { display:block; color:var(--mute); max-width:240px; overflow:hidden; text-overflow:ellipsis; }
+  .num { text-align:right; }
+  a { color:inherit; text-decoration:none; font-weight:700; }
+  a:hover { text-decoration:underline; }
+  .tag { border:1px solid var(--fg); border-radius:4px; padding:2px 8px; font-size:12px; }
+  .P .tag { background:var(--fg); color:var(--bg); }
+  @media (max-width:640px) {
+    body { padding:32px 16px; }
+    thead { display:none; }
+    table, tbody { display:block; white-space:normal; }
+    tr { display:grid; grid-template-columns:auto 1fr 1fr 1.3fr; gap:8px; align-items:center; padding:16px 0; border-bottom:1px solid var(--line); }
+    td { border:0; padding:0; min-width:0; }
+    td:nth-child(1) { grid-column:1/-1; color:var(--mute); font-size:12px; }
+    td:nth-child(2), td:nth-child(3) { grid-column:span 2; align-self:start; }
+    td[colspan] { grid-column:1/-1; }
+  }
+  footer { color:var(--mute); margin-top:24px; font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Insider Board</h1>
+  <p id="status">불러오는 중…</p>
+  <div class="bar">
+    <input id="q" placeholder="티커, 회사, 이름 검색" aria-label="검색">
+    <button data-f="PS" aria-pressed="true">매수·매도</button>
+    <button data-f="P" aria-pressed="false">매수</button>
+    <button data-f="S" aria-pressed="false">매도</button>
+    <button data-f="" aria-pressed="false">전체</button>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr><th>거래일</th><th>종목</th><th>내부자</th><th>구분</th><th class="num">수량</th><th class="num">가격</th><th class="num">금액</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <footer>출처: SEC EDGAR Form 4 (비파생 거래). "계획"은 10b5-1 사전 계획 거래 표시입니다. 투자 권유가 아닙니다.</footer>
+</main>
+<script>
+const LABEL = {P:"매수", S:"매도", A:"부여", M:"행사", F:"세금", G:"증여"};
+let data = {trades:[]}, filter = "PS";
+const $ = s => document.querySelector(s);
+const num = (n, d=0) => n == null ? "–" : n.toLocaleString("en-US", {maximumFractionDigits:d});
+
+function cell(tr, main, sub, cls) {
+  const td = tr.insertCell();
+  if (cls) td.className = cls;
+  td.append(main);
+  if (sub) { const s = document.createElement("small"); s.textContent = sub; td.append(s); }
+  return td;
+}
+
+function render() {
+  const q = $("#q").value.trim().toLowerCase();
+  const list = data.trades.filter(t =>
+    (!filter || filter.includes(t.code)) &&
+    (!q || `${t.ticker} ${t.company} ${t.insider}`.toLowerCase().includes(q)));
+  const body = $("#rows");
+  body.textContent = "";
+  for (const t of list.slice(0, 300)) {
+    const tr = body.insertRow();
+    tr.className = t.code;
+    cell(tr, t.date);
+    const a = document.createElement("a");
+    a.textContent = t.ticker || "–"; a.href = t.url; a.target = "_blank"; a.rel = "noopener";
+    cell(tr, a, t.company);
+    cell(tr, t.insider, t.role);
+    const tag = document.createElement("span");
+    tag.className = "tag"; tag.textContent = LABEL[t.code] || t.code;
+    cell(tr, tag, t.plan ? "계획" : "");
+    cell(tr, num(t.shares), "", "num");
+    cell(tr, t.price ? "$" + num(t.price, 2) : "–", "", "num");
+    cell(tr, t.value ? "$" + num(t.value) : "–", "", "num");
+  }
+  if (!list.length) {
+    const td = body.insertRow().insertCell();
+    td.colSpan = 7; td.textContent = data.loading ? "가져오는 중…" : "표시할 거래가 없습니다.";
+  }
+}
+
+async function load() {
+  try {
+    data = await (await fetch("trades.json", {cache:"no-store"})).json();
+    $("#status").textContent = data.error || (data.loading
+      ? `SEC에서 가져오는 중… ${data.trades.length}건`
+      : `마지막 업데이트 ${data.updated} · ${data.trades.length}건`);
+    render();
+  } catch {
+    $("#status").textContent = "서버에 연결할 수 없습니다.";
+  }
+  setTimeout(load, data.loading ? 3000 : 60000);
+}
+
+$("#q").addEventListener("input", render);
+document.querySelectorAll("button").forEach(b => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  render();
+});
+load();
+</script>
+</body>
+</html>
