@@ -21,7 +21,7 @@
   table { width:100%; border-collapse:collapse; white-space:nowrap; font-variant-numeric:tabular-nums; }
   th { color:var(--mute); font-weight:400; text-align:left; }
   th, td { padding:14px 10px; border-bottom:1px solid var(--line); }
-  td small { display:block; color:var(--mute); max-width:240px; overflow:hidden; text-overflow:ellipsis; }
+  td small { display:block; color:var(--mute); max-width:240px; white-space:normal; overflow-wrap:anywhere; }
   .num { text-align:right; }
   a { color:inherit; text-decoration:none; font-weight:700; }
   a:hover { text-decoration:underline; }
@@ -37,6 +37,7 @@
     td:nth-child(2), td:nth-child(3) { grid-column:span 2; align-self:start; }
     td[colspan] { grid-column:1/-1; }
   }
+  .help { color:var(--mute); margin:-20px 0 24px; } .help b { color:var(--fg); font-weight:600; }
   footer { color:var(--mute); margin-top:24px; font-size:12px; }
 </style>
 </head>
@@ -44,16 +45,18 @@
 <main>
   <h1>Insider Board</h1>
   <p id="status">불러오는 중…</p>
+  <p class="help">누구의 거래? <b>미국 상장사의 내부자</b>(임원·이사·지분 10% 이상 주주)가 <b>자기 회사 주식</b>을 사고판 기록입니다.</p>
   <div class="bar">
     <input id="q" placeholder="티커, 회사, 이름 검색" aria-label="검색">
     <button data-f="PS" aria-pressed="true">매수·매도</button>
     <button data-f="P" aria-pressed="false">매수</button>
     <button data-f="S" aria-pressed="false">매도</button>
     <button data-f="" aria-pressed="false">전체</button>
+    <button id="lang">원문 보기</button>
   </div>
   <div class="wrap">
     <table>
-      <thead><tr><th>거래일</th><th>종목</th><th>내부자</th><th>구분</th><th class="num">수량</th><th class="num">가격</th><th class="num">금액</th></tr></thead>
+      <thead><tr><th>거래일</th><th>종목</th><th>누가</th><th>구분</th><th class="num">수량</th><th class="num">가격</th><th class="num">금액</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
@@ -62,6 +65,29 @@
 <script>
 const LABEL = {P:"매수", S:"매도", A:"부여", M:"행사", F:"세금", G:"증여"};
 let data = {trades:[]}, filter = "PS";
+// 긴 표현부터 바꿔야 겹치지 않음
+const ROLES = [
+  [/chief executive officer|\bceo\b/gi,"최고경영자(CEO)"],
+  [/chief financial officer|\bcfo\b/gi,"최고재무책임자(CFO)"],
+  [/chief operating officer|\bcoo\b/gi,"최고운영책임자(COO)"],
+  [/chief technology officer|\bcto\b/gi,"최고기술책임자(CTO)"],
+  [/chief legal officer/gi,"최고법무책임자"],
+  [/chief accounting officer/gi,"최고회계책임자"],
+  [/chief medical officer/gi,"최고의학책임자"],
+  [/general counsel/gi,"법무총괄"],
+  [/executive vice president|\bevp\b/gi,"수석부사장"],
+  [/senior vice president|\bsvp\b/gi,"전무"],
+  [/vice president|\bvp\b/gi,"부사장"],
+  [/vice chair(man|woman|person)?/gi,"부회장"],
+  [/chair(man|woman|person)?( of the board)?/gi,"이사회 의장"],
+  [/president/gi,"사장"],
+  [/10% owner/gi,"지분 10% 이상 대주주"],
+  [/director/gi,"이사"],
+  [/treasurer/gi,"재무담당"], [/secretary/gi,"총무담당"], [/officer/gi,"임원"],
+  [/see remarks/gi,"직책은 원문 참조"], [/ (and|&) /gi," 겸 "]
+];
+let korean = true;
+const role = r => !r ? "직책 정보 없음" : korean ? ROLES.reduce((x,[re,ko]) => x.replace(re,ko), r) : r;
 const $ = s => document.querySelector(s);
 const num = (n, d=0) => n == null ? "–" : n.toLocaleString("en-US", {maximumFractionDigits:d});
 
@@ -87,7 +113,7 @@ function render() {
     const a = document.createElement("a");
     a.textContent = t.ticker || "–"; a.href = t.url; a.target = "_blank"; a.rel = "noopener";
     cell(tr, a, t.company);
-    cell(tr, t.insider, t.role);
+    cell(tr, t.insider, role(t.role));
     const tag = document.createElement("span");
     tag.className = "tag"; tag.textContent = LABEL[t.code] || t.code;
     cell(tr, tag, t.plan ? "계획" : "");
@@ -115,9 +141,14 @@ async function load() {
 }
 
 $("#q").addEventListener("input", render);
-document.querySelectorAll("button").forEach(b => b.onclick = () => {
+$("#lang").onclick = () => {
+  korean = !korean;
+  $("#lang").textContent = korean ? "원문 보기" : "한국어 보기";
+  render();
+};
+document.querySelectorAll("button[data-f]").forEach(b => b.onclick = () => {
   filter = b.dataset.f;
-  document.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("button[data-f]").forEach(x => x.setAttribute("aria-pressed", x === b));
   render();
 });
 load();
