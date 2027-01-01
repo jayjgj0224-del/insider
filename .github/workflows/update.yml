@@ -21,9 +21,9 @@ jobs:
           restore-keys: disclosures-v4-
       - run: pip install --quiet pdfplumber==0.11.4
       - run: python3 collect.py
-        # 상원 eFD는 이용 조건에 동의해야 합니다. 동의하면 아래 두 줄의 # 을 지우세요.
-        # env:
-        #   SENATE_AGREE: "yes"
+        # 상원 eFD 이용 조건 동의 (상업적 이용 금지)
+        env:
+          SENATE_AGREE: "yes"   # 2027-01-01 저장소 주인이 비상업적 이용 조건에 동의
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
