@@ -1,8 +1,7 @@
 name: update-site
 on:
-  # 자동 수집은 꺼 둠. SEC 허용 여부를 확인한 뒤 아래 두 줄의 # 을 지우면 30분마다 실행됩니다.
-  # schedule:
-  #   - cron: "7,37 * * * *"
+  schedule:
+    - cron: "7,37 * * * *"   # 30분마다
   workflow_dispatch:
 permissions:
   contents: read
