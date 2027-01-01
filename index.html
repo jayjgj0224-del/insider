@@ -38,7 +38,7 @@
     <button data-v="" aria-pressed="true">전체</button><button data-v="house">하원</button><button data-v="senate">상원</button><button data-v="president,vp">대통령·부통령</button>
   </div>
   <div class="bar" id="side">
-    <button data-v="" aria-pressed="true">매수·매도</button><button data-v="buy">매수</button><button data-v="sell">매도</button>
+    <button data-v="" aria-pressed="true">모든 거래</button><button data-v="buy">매수</button><button data-v="sell">매도</button>
   </div>
   <div id="list"></div>
   <div class="bar"><button id="more" hidden>더 보기</button></div>
@@ -68,7 +68,7 @@ function render() {
     name.append(el("div", KO[t.name] ? `${KO[t.name]} (${t.name})` : t.name, "who"), el("small", title(t)));
     top.append(name, el("span", SIDE[t.side] + (t.partial ? " (일부)" : "") + (t.option ? " · 옵션" : ""), "tag"));
     const dl = el("dl");
-    for (const [k, v] of [["거래일", t.date], ["신고일", t.filed], ["금액 범위", t.amount]]) dl.append(el("dt", k), el("dd", v));
+    for (const [k, v] of [["거래일", t.date], ["신고일", t.filed], ["금액 범위", t.amount], ...(t.owner ? [["명의", {SP:"배우자", JT:"공동", DC:"부양자녀"}[t.owner]]] : [])]) dl.append(el("dt", k), el("dd", v));
     const link = el("a", "원문 보기" + (t.ocr ? " (글자 인식 자료, 확인 필요)" : ""));
     if (t.url.startsWith("https://")) link.href = t.url;
     link.target = "_blank"; link.rel = "noopener";

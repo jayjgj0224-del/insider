@@ -78,14 +78,20 @@ HOUSE_ROW = re.compile(r"(?<![A-Za-z])(P|S \(partial\)|S|E)\s+(\d\d/\d\d/\d{4})\
 
 
 def parse_house(text):
-    rows, unread, prev = [], 0, 0
+    rows, unread = [], 0
     matches = list(HOUSE_ROW.finditer(text))
     for i, m in enumerate(matches):
         nxt = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         after = text[m.end():min(nxt, m.end() + 250)]
-        block = text[max(prev, m.start() - 200):m.start()] + " " + after
-        prev = m.end()
-        tag = re.search(r"\[([A-Z]{2})\]", text[text.rfind("\n", 0, m.start()) + 1:m.start()] + after)
+        line = text[text.rfind("\n", 0, m.start()) + 1:m.start()].strip()
+        # 자산 이름이 다음 줄로 넘어가는 경우를 이어 붙인다
+        cont = []
+        for extra in text[m.end():nxt].split("\n")[1:4]:
+            if ":" in extra or extra.startswith("*"):
+                break
+            cont.append(re.sub(r"\$[\d,]+", "", extra).strip())
+        full = " ".join([line, *cont])
+        tag = re.search(r"\[([A-Z]{2})\]", full)
         if not tag:
             unread += 1
             continue
@@ -98,17 +104,18 @@ def parse_house(text):
                 unread += 1
                 continue
             amount = f"{amount[:-1].strip()} - {high.group(0)}"
-        line = text[text.rfind("\n", 0, m.start()) + 1:m.start()].strip()
-        name = re.sub(r"^(SP|JT|DC)\s+", "", line)
-        ticker = re.search(r"\(([A-Z][A-Z.\-]{0,5})\)", line + " " + after.split("\n", 2)[0] + " " + after[:80])
-        name = re.sub(r"\s*(\([A-Z.\-]+\))?\s*(\[[A-Z]{2}\])?\s*$", "", name)
+        full = " ".join(full[:tag.start()].split())
+        owner = re.match(r"(SP|JT|DC)\s+", full)
+        full = full[owner.end():] if owner else full
+        ticker = re.search(r"\(([A-Z][A-Z.\-]{0,5})\)", full)
+        name = re.sub(r"[\s\-]+$", "", full[:ticker.start()] if ticker else full)
         if not name:
             unread += 1
             continue
         rows.append({"company": name, "ticker": ticker.group(1) if ticker else "",
                      "side": {"P": "buy", "E": "exchange"}.get(m.group(1), "sell"),
                      "partial": "partial" in m.group(1), "date": iso(m.group(2)), "amount": amount,
-                     "option": tag.group(1) == "OP"})
+                     "option": tag.group(1) == "OP", "owner": owner.group(1) if owner else ""})
     return rows, unread
 
 
@@ -276,14 +283,9 @@ def build():
                 rows, unread = parse_senate(fetch(d["url"]).decode("utf-8", "replace"))
             else:
                 text = pdf_text(fetch(d["url"]))
-                if d["branch"] == "house" and new <= 4:
-                    for x in text.splitlines()[:45]:
-                        print("DEBUG R|", x)
                 rows, unread = (parse_house if d["branch"] == "house" else parse_oge)(text)
                 if not text.strip():
                     unread = 1
-                if d["branch"] in ("president", "vp"):
-                    print("DEBUG OGE", len(text), len(rows), unread)
             cache[d["id"]] = {"rows": rows, "unread": unread}
         except Exception as e:
             print("건너뜀:", d["url"], e)
@@ -302,10 +304,6 @@ def build():
         status[key]["trades"] = sum(t["branch"] in match for t in trades)
     print("결과", {k: (v["docs"], v["trades"]) for k, v in status.items()},
           "거래", len(trades), "일부 판독 실패 문서", len(unread_docs))
-    for t in [t for t in trades if t["branch"] == "house"][:12]:
-        print("DEBUG H", t["name"], "|", t["company"], "|", t["ticker"], t["side"], t["date"], t["amount"])
-    print("DEBUG blank-ticker", sum(not t["ticker"] for t in trades if t["branch"] == "house"),
-          "long-name", sum(len(t["company"]) > 70 for t in trades))
     if not trades:
         raise SystemExit("가져온 거래가 없습니다. 사이트를 바꾸지 않습니다.")
     CACHE.write_text(json.dumps(cache))
