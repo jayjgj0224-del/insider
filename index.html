@@ -90,14 +90,23 @@ for (const id of ["who", "side"]) $("#" + id).onclick = e => {
 $("#recent").onclick = () => { recent = !recent; $("#recent").setAttribute("aria-pressed", recent); limit = 100; render(); };
 $("#q").oninput = () => { limit = 100; render(); };
 $("#more").onclick = () => { limit += 100; render(); };
-fetch("trades.json", {cache:"no-store"}).then(r => r.json()).then(d => {
+let loadedAt = "";
+function load() {
+fetch("trades.json", {cache:"no-store"}).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  if (d.updated === loadedAt) return;   // 새 자료가 없으면 화면을 건드리지 않음
+  loadedAt = d.updated;
   data = d;
+  $("#notes").textContent = "";
   for (const t of d.trades) t.name = t.name.replace(/\b(Mr|Mrs|Ms|Dr|Hon)\b\.?\s+/g, "");
   $("#status").textContent = `마지막 업데이트 ${d.updated} (한국시간) · ${d.trades.length}건`;
   for (const s of Object.values(d.status)) $("#notes").append(el("div", s.error ? `${s.label}: 수집 안 됨` : `${s.label}: ${s.trades}건`));
   if (d.unread.length) $("#notes").append(el("div", `자동으로 다 읽지 못한 문서 ${d.unread.length}개는 일부 거래가 빠져 있습니다.`));
   render();
-}).catch(() => $("#status").textContent = "자료를 불러오지 못했습니다.");
+}).catch(() => { if (!loadedAt) $("#status").textContent = "자료를 불러오지 못했습니다."; });
+}
+load();
+setInterval(load, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>
