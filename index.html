@@ -40,6 +40,7 @@
   <div class="bar" id="side">
     <button data-v="" aria-pressed="true">모든 거래</button><button data-v="buy">매수</button><button data-v="sell">매도</button>
   </div>
+  <div class="bar"><button id="recent" aria-pressed="false">1년 넘은 거래 숨기기</button></div>
   <div id="list"></div>
   <div class="bar"><button id="more" hidden>더 보기</button></div>
   <footer>출처: 미국 하원 서기국, 상원 eFD, 정부윤리청(OGE) 공식 공시. 공시에는 정확한 금액이 없고 범위만 있으며, 배우자·자녀 명의 거래도 포함됩니다. 자동 판독이라 틀릴 수 있으니 원문을 확인하세요. 상업적 이용 금지(5 U.S.C. §13107). 투자 권유가 아닙니다.</footer>
@@ -50,7 +51,9 @@ const SIDE = {buy:"매수", sell:"매도", exchange:"교환"};
 const KO = {"Donald J. Trump":"도널드 트럼프","JD Vance":"JD 밴스","Nancy Pelosi":"낸시 펠로시","Marjorie Taylor Greene":"마조리 테일러 그린","Daniel Crenshaw":"댄 크렌쇼","Michael McCaul":"마이클 매콜","Ro Khanna":"로 카나","Tommy Tuberville":"토미 터버빌","Pete Sessions":"피트 세션스","Josh Gottheimer":"조시 고트하이머"};
 const STATE = Object.fromEntries("AL:앨라배마 AK:알래스카 AZ:애리조나 AR:아칸소 CA:캘리포니아 CO:콜로라도 CT:코네티컷 DE:델라웨어 FL:플로리다 GA:조지아 HI:하와이 ID:아이다호 IL:일리노이 IN:인디애나 IA:아이오와 KS:캔자스 KY:켄터키 LA:루이지애나 ME:메인 MD:메릴랜드 MA:매사추세츠 MI:미시간 MN:미네소타 MS:미시시피 MO:미주리 MT:몬태나 NE:네브래스카 NV:네바다 NH:뉴햄프셔 NJ:뉴저지 NM:뉴멕시코 NY:뉴욕 NC:노스캐롤라이나 ND:노스다코타 OH:오하이오 OK:오클라호마 OR:오리건 PA:펜실베이니아 RI:로드아일랜드 SC:사우스캐롤라이나 SD:사우스다코타 TN:테네시 TX:텍사스 UT:유타 VT:버몬트 VA:버지니아 WA:워싱턴 WV:웨스트버지니아 WI:위스콘신 WY:와이오밍 DC:워싱턴DC PR:푸에르토리코 GU:괌 VI:버진아일랜드 AS:아메리칸사모아 MP:북마리아나".split(" ").map(x=>x.split(":")));
 const $ = s => document.querySelector(s);
-let data = {trades:[]}, who = "", side = "", limit = 100;
+let data = {trades:[]}, who = "", side = "", limit = 100, recent = false;
+const yearAgo = new Date(); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+const CUTOFF = yearAgo.toISOString().slice(0, 10);
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
 function title(t) {
@@ -60,7 +63,7 @@ function title(t) {
 }
 function render() {
   const q = $("#q").value.trim().toLowerCase();
-  const list = data.trades.filter(t => (!who || who.split(",").includes(t.branch)) && (!side || t.side === side) &&
+  const list = data.trades.filter(t => (!who || who.split(",").includes(t.branch)) && (!side || t.side === side) && (!recent || t.date >= CUTOFF) &&
     (!q || `${t.name} ${KO[t.name]||""} ${t.ticker} ${t.company}`.toLowerCase().includes(q)));
   const box = $("#list"); box.textContent = "";
   for (const t of list.slice(0, limit)) {
@@ -84,6 +87,7 @@ for (const id of ["who", "side"]) $("#" + id).onclick = e => {
   for (const x of $("#" + id).children) x.setAttribute("aria-pressed", x === b);
   limit = 100; render();
 };
+$("#recent").onclick = () => { recent = !recent; $("#recent").setAttribute("aria-pressed", recent); limit = 100; render(); };
 $("#q").oninput = () => { limit = 100; render(); };
 $("#more").onclick = () => { limit += 100; render(); };
 fetch("trades.json", {cache:"no-store"}).then(r => r.json()).then(d => {
