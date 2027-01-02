@@ -25,6 +25,11 @@
   dt { color:var(--mute); } dd { margin:0; }
   a { color:inherit; }
   #notes { margin-top:12px; font-size:12px; }
+  h2 { font-size:16px; margin-top:28px; }
+  .rank button, button.who { display:flex; justify-content:space-between; gap:12px; width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:10px 0; cursor:pointer; }
+  .rank button span:last-child { white-space:nowrap; color:var(--mute); }
+  button.who { display:inline; width:auto; border:0; padding:0; text-decoration:underline; text-underline-offset:3px; }
+  #picked { margin-top:20px; }
   footer { margin-top:24px; font-size:12px; }
 </style>
 </head>
@@ -41,6 +46,13 @@
     <button data-v="" aria-pressed="true">모든 거래</button><button data-v="buy">매수</button><button data-v="sell">매도</button>
   </div>
   <div class="bar"><button id="recent" aria-pressed="false">1년 넘은 거래 숨기기</button></div>
+  <section id="ranking">
+    <h2>최근 30일 인기 종목</h2>
+    <small>거래일 기준 · 거래한 사람이 많은 순</small>
+    <div class="bar" id="rankside"><button data-v="buy" aria-pressed="true">많이 산 종목</button><button data-v="sell">많이 판 종목</button></div>
+    <div class="rank" id="rank"></div>
+  </section>
+  <div id="picked"></div>
   <div id="list"></div>
   <div class="bar"><button id="more" hidden>더 보기</button></div>
   <footer>출처: 미국 하원 서기국, 상원 eFD, 정부윤리청(OGE) 공식 공시. 공시에는 정확한 금액이 없고 범위만 있으며, 배우자·자녀 명의 거래도 포함됩니다. 자동 판독이라 틀릴 수 있으니 원문을 확인하세요. 상업적 이용 금지(5 U.S.C. §13107). 투자 권유가 아닙니다.</footer>
@@ -61,14 +73,70 @@ function title(t) {
   const area = m ? `${STATE[m[1]] || m[1]}${+m[2] ? ` ${+m[2]}선거구` : ""}` : "";
   return [TITLE[t.branch], area].filter(Boolean).join(" · ");
 }
+let person = "", stock = "", rankSide = "buy", keys = new Map();
+const clean = n => n.toLowerCase().replace(/[^a-z0-9 ]/g, " ")
+  .replace(/\b(common stock|ordinary shares|inc|incorporated|corp|corporation|co|company|plc|ltd)\b/g, " ").replace(/\s+/g, " ").trim();
+// 티커가 없는 공시(대통령)는 회사명이 의원 공시의 한 티커와 정확히 일치할 때만 합친다
+function indexStocks() {
+  keys = new Map();
+  for (const t of data.trades) if (t.ticker) {
+    const n = clean(t.company);
+    keys.set(n, keys.has(n) && keys.get(n) !== t.ticker ? null : t.ticker);
+  }
+}
+const keyOf = t => t.ticker || keys.get(clean(t.company)) || clean(t.company);
+function group(list) {
+  const m = new Map();
+  for (const t of list) {
+    const k = keyOf(t);
+    const g = m.get(k) || {key:k, label:t.ticker ? `${t.ticker} · ${t.company}` : t.company, people:new Set(), n:0};
+    g.people.add(t.name); g.n++; m.set(k, g);
+  }
+  return [...m.values()].sort((a, b) => b.people.size - a.people.size || b.n - a.n);
+}
+function row(label, note, onclick) {
+  const b = el("button"); b.append(el("span", label), el("span", note)); b.onclick = onclick; return b;
+}
+function pick(p, k) {
+  person = p; stock = k; limit = 100; $("#q").value = ""; render();
+  $("#picked").scrollIntoView();
+}
+function renderRank() {
+  const d = new Date(); d.setDate(d.getDate() - 30);
+  const from = d.toISOString().slice(0, 10);
+  const top = group(data.trades.filter(t => t.side === rankSide && t.date >= from && t.date <= t.filed &&
+    (!who || who.split(",").includes(t.branch)))).slice(0, 10);
+  const box = $("#rank"); box.textContent = "";
+  top.forEach((g, i) => box.append(row(`${i + 1}. ${g.label}`, `${g.people.size}명 · ${g.n}건`, () => pick("", g.key))));
+  if (!top.length) box.append(el("p", "최근 30일 거래가 없습니다.", "mute"));
+}
+function renderPicked() {
+  const box = $("#picked"); box.textContent = "";
+  $("#ranking").hidden = !!(person || stock);
+  if (!person && !stock) return;
+  const back = el("button", "← 전체로 돌아가기"); back.onclick = () => { person = stock = ""; limit = 100; render(); };
+  const mine = data.trades.filter(t => person ? t.name === person : keyOf(t) === stock);
+  const buys = mine.filter(t => t.side === "buy").length, sells = mine.filter(t => t.side === "sell").length;
+  box.append(back, el("h2", person ? (KO[person] ? `${KO[person]} (${person})` : person) : group(mine)[0]?.label || stock),
+    el("div", `매수 ${buys}건 · 매도 ${sells}건` + (person ? "" : ` · ${new Set(mine.map(t => t.name)).size}명`), "mute"));
+  if (person) {
+    const list = el("div", "", "rank");
+    const top = group(mine.filter(t => t.side === "buy")).sort((a, b) => b.n - a.n).slice(0, 5);
+    for (const g of top) list.append(row(g.label, `${g.n}건`, () => pick("", g.key)));
+    if (top.length) box.append(el("h2", "자주 산 종목"), list, el("h2", "거래 내역"));
+  }
+}
 function render() {
+  renderRank(); renderPicked();
   const q = $("#q").value.trim().toLowerCase();
-  const list = data.trades.filter(t => (!who || who.split(",").includes(t.branch)) && (!side || t.side === side) && (!recent || t.date >= CUTOFF) &&
+  const list = data.trades.filter(t => (!who || who.split(",").includes(t.branch)) && (!side || t.side === side) && (!recent || t.date >= CUTOFF) && (!person || t.name === person) && (!stock || keyOf(t) === stock) &&
     (!q || `${t.name} ${KO[t.name]||""} ${t.ticker} ${t.company}`.toLowerCase().includes(q)));
   const box = $("#list"); box.textContent = "";
   for (const t of list.slice(0, limit)) {
     const a = el("article", "", t.side), top = el("div", "", "top"), name = el("div");
-    name.append(el("div", KO[t.name] ? `${KO[t.name]} (${t.name})` : t.name, "who"), el("small", title(t)));
+    const who_ = el("button", KO[t.name] ? `${KO[t.name]} (${t.name})` : t.name, "who");
+    who_.onclick = () => pick(t.name, "");
+    name.append(who_, el("br"), el("small", title(t)));
     top.append(name, el("span", SIDE[t.side] + (t.partial ? " (일부)" : "") + (t.option ? " · 옵션" : ""), "tag"));
     const dl = el("dl");
     for (const [k, v] of [["거래일", t.date > t.filed ? `${t.date} ⚠ 신고일보다 늦음, 원문 확인` : t.date], ["신고일", t.filed], ["금액 범위", t.amount], ...(t.owner ? [["명의", {SP:"배우자", JT:"공동", DC:"부양자녀"}[t.owner]]] : [])]) dl.append(el("dt", k), el("dd", v));
@@ -81,6 +149,12 @@ function render() {
   if (!list.length) box.append(el("p", who === "senate" && data.status?.senate?.error ? "상원: " + data.status.senate.error : "표시할 거래가 없습니다.", "mute"));
   $("#more").hidden = list.length <= limit;
 }
+$("#rankside").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  rankSide = b.dataset.v;
+  for (const x of $("#rankside").children) x.setAttribute("aria-pressed", x === b);
+  renderRank();
+};
 for (const id of ["who", "side"]) $("#" + id).onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (id === "who") who = b.dataset.v; else side = b.dataset.v;
@@ -98,6 +172,7 @@ fetch("trades.json", {cache:"no-store"}).then(r => { if (!r.ok) throw 0; return 
   data = d;
   $("#notes").textContent = "";
   for (const t of d.trades) t.name = t.name.replace(/\b(Mr|Mrs|Ms|Dr|Hon)\b\.?\s+/g, "");
+  indexStocks();
   $("#status").textContent = `마지막 업데이트 ${d.updated} (한국시간) · ${d.trades.length}건`;
   for (const s of Object.values(d.status)) $("#notes").append(el("div", s.error ? `${s.label}: 수집 안 됨` : `${s.label}: ${s.trades}건`));
   if (d.unread.length) $("#notes").append(el("div", `자동으로 다 읽지 못한 문서 ${d.unread.length}개는 일부 거래가 빠져 있습니다.`));
